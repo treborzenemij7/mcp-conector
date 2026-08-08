@@ -1,20 +1,34 @@
-const express = require('express');
-const app = express();
-app.use(express.json());
+import express from 'express';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { SSEServerTransport } from '@modelcontextprotocol/sdk/server/sse.js';
 
+const app = express();
 const PORT = process.env.PORT || 3000;
 
-// Endpoint MCP principal
-app.post('/mcp', (req, res) => {
-    const data = req.body;
-    console.log("Datos recibidos en el servidor:", data);
+// Inicialización del servidor MCP
+const mcpServer = new McpServer({
+  name: 'MiConectorPersonal',
+  version: '1.0.0',
+});
 
-    res.status(200).json({
-        status: "success",
-        message: "Endpoint MCP activo y a la espera de instrucciones de formato."
-    });
+let transport;
+
+// Ruta principal que Gemini intentará leer para abrir la conexión SSE
+app.get('/mcp', async (req, res) => {
+  transport = new SSEServerTransport('/mcp/messages', res);
+  await mcpServer.connect(transport);
+  console.log("Gemini se ha conectado al servidor MCP.");
+});
+
+// Ruta secundaria obligatoria para recibir los mensajes del protocolo
+app.post('/mcp/messages', async (req, res) => {
+  if (transport) {
+    await transport.handlePostMessage(req, res);
+  } else {
+    res.status(500).send('El transporte MCP no está inicializado.');
+  }
 });
 
 app.listen(PORT, () => {
-    console.log(`Servidor de conexión ejecutándose en el puerto ${PORT}`);
+  console.log(`Servidor MCP ejecutándose en el puerto ${PORT}`);
 });
